@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block title %}仪表盘 - 小红鲸工作台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">仪表盘</h1>
+    <p class="page-subtitle">今日发布概览</p>
+</div>
+
+<div class="stats-grid" style="margin-bottom: 24px;">
+    <div class="stat-card">
+        <div class="stat-value">{{ success_count }}</div>
+        <div class="stat-label">成功发布</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ failed_count }}</div>
+        <div class="stat-label">发布失败</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value">{{ total_images }}</div>
+        <div class="stat-label">图片素材</div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h3 class="card-title">系统状态</h3>
+        {% if is_enabled %}
+        <span class="badge badge-success">已启用</span>
+        {% else %}
+        <span class="badge badge-danger">已禁用</span>
+        {% endif %}
+    </div>
+    <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+        <a href="/settings" class="btn btn-primary">发布设置</a>
+        <a href="/materials" class="btn btn-secondary">管理素材</a>
+        <a href="/articles" class="btn btn-secondary">管理文章</a>
+        <a href="/logs" class="btn btn-secondary">查看日志</a>
+        <button class="btn btn-secondary" hx-post="/materials/sync" hx-swap="none" hx-indicator="this">同步素材</button>
+    </div>
+</div>
+{% endblock %}

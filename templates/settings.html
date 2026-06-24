@@ -1,0 +1,391 @@
+{% extends "base.html" %}
+
+{% block title %}发布设置 - 小红鲸工作台{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="page-title">发布设置</h1>
+    <p class="page-subtitle">配置每日自动发布规则</p>
+</div>
+
+<!-- 时间选项 datalist -->
+<datalist id="time-options">
+    <option value="00:00">
+    <option value="01:00">
+    <option value="02:00">
+    <option value="03:00">
+    <option value="04:00">
+    <option value="05:00">
+    <option value="06:00">
+    <option value="07:00">
+    <option value="08:00">
+    <option value="08:30">
+    <option value="09:00">
+    <option value="09:30">
+    <option value="10:00">
+    <option value="10:30">
+    <option value="11:00">
+    <option value="11:30">
+    <option value="12:00">
+    <option value="12:30">
+    <option value="13:00">
+    <option value="13:30">
+    <option value="14:00">
+    <option value="14:30">
+    <option value="15:00">
+    <option value="15:30">
+    <option value="16:00">
+    <option value="16:30">
+    <option value="17:00">
+    <option value="17:30">
+    <option value="18:00">
+    <option value="18:30">
+    <option value="19:00">
+    <option value="19:30">
+    <option value="20:00">
+    <option value="20:30">
+    <option value="21:00">
+    <option value="21:30">
+    <option value="22:00">
+    <option value="22:30">
+    <option value="23:00">
+    <option value="23:30">
+</datalist>
+
+<form hx-post="/settings" hx-swap="none" hx-on::before-request="if(!validateForm()) event.preventDefault()">
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">发布时间规则 <span style="color: var(--danger);">*</span></h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addTimeRule()" style="pointer-events: auto;">+ 新增时段</button>
+        </div>
+        <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 16px;">
+            配置不同时间段发布不同数量的文章（时间点将在时段内随机分布）
+        </p>
+
+        <div class="tag-rules" id="time-rules-container">
+            {% for rule in time_rules %}
+            <div class="tag-rule">
+                <label style="font-size: 13px; color: var(--text-secondary);">开始</label>
+                <input type="text" name="time_rule_start" value="{{ rule.start_time }}" required style="width: 120px;" list="time-options" placeholder="如 08:00" onchange="onTimeChange(this)">
+                <label style="font-size: 13px; color: var(--text-secondary);">结束</label>
+                <input type="text" name="time_rule_end" value="{{ rule.end_time }}" required style="width: 120px;" list="time-options" placeholder="如 18:00">
+                <label style="font-size: 13px; color: var(--text-secondary);">篇数</label>
+                <input type="number" name="time_rule_count" value="{{ rule.count }}" min="1" required style="width: 80px;">
+                <button type="button" class="remove-btn" onclick="this.closest('.tag-rule').remove()" title="删除">×</button>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if not time_rules %}
+        <div class="empty-state" style="padding: 24px;">
+            <div class="empty-icon">🕐</div>
+            <p>暂无时间段配置，点击"新增时段"添加</p>
+        </div>
+        {% endif %}
+        <p id="time-rules-error" style="color: var(--danger); font-size: 12px; margin-top: 8px; display: none;">请至少添加一条时间规则</p>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">图片配置 <span style="color: var(--danger);">*</span></h3>
+        </div>
+        <div class="form-row">
+            <div class="form-group">
+                <label class="form-label">最少图片数 <span style="color: var(--danger);">*</span></label>
+                <input type="number" class="form-input" name="min_images" value="{{ task.min_images or 1 }}" min="1" max="9" required id="min-images" onchange="validateImageCount()">
+                <p id="min-images-error" style="color: var(--danger); font-size: 12px; margin-top: 4px; display: none;">最少图片数不能大于最多图片数</p>
+            </div>
+            <div class="form-group">
+                <label class="form-label">最多图片数 <span style="color: var(--danger);">*</span></label>
+                <input type="number" class="form-input" name="max_images" value="{{ task.max_images or 9 }}" min="1" max="9" required id="max-images" onchange="validateImageCount()">
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">标签规则</h3>
+            <button type="button" class="btn btn-secondary btn-sm" onclick="addTagRule()" style="pointer-events: auto;">+ 新增规则</button>
+        </div>
+        <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 16px;">
+            配置每篇文章需要使用的标签和数量要求（图片可重复使用，自动排除近3篇使用的图片）
+        </p>
+
+        <div class="tag-rules" id="tag-rules-container">
+            {% for rule in tag_rules %}
+            <div class="tag-rule">
+                <select name="tag_rule_tag" required>
+                    <option value="">请选择标签</option>
+                    {% for tag in tags %}
+                    <option value="{{ tag }}" {% if rule.tag == tag %}selected{% endif %}>{{ tag }}</option>
+                    {% endfor %}
+                </select>
+                <select name="tag_rule_operator" required>
+                    <option value="=" {% if rule.operator == '=' %}selected{% endif %}>等于 (=)</option>
+                    <option value=">" {% if rule.operator == '>' %}selected{% endif %}>大于 (>)</option>
+                    <option value=">=" {% if rule.operator == '>=' %}selected{% endif %}>至少 (>=)</option>
+                </select>
+                <input type="number" name="tag_rule_count" value="{{ rule.count }}" min="1" required placeholder="数量" style="width: 80px;">
+                <button type="button" class="remove-btn" onclick="this.closest('.tag-rule').remove()" title="删除">×</button>
+            </div>
+            {% endfor %}
+        </div>
+
+        {% if not tag_rules %}
+        <div class="empty-state" style="padding: 24px;">
+            <div class="empty-icon">📋</div>
+            <p>暂无标签规则，点击"新增规则"添加</p>
+        </div>
+        {% endif %}
+        <p id="tag-rules-error" style="color: var(--danger); font-size: 12px; margin-top: 8px; display: none;">标签规则的每个字段都必填</p>
+    </div>
+
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">高级选项</h3>
+        </div>
+        <div style="display: flex; gap: 40px;">
+            <div class="switch-wrapper">
+                <label class="switch">
+                    <input type="checkbox" name="enabled" value="true" {% if task.enabled %}checked{% endif %}>
+                    <span class="switch-slider"></span>
+                </label>
+                <span class="switch-label">启用发布</span>
+            </div>
+        </div>
+    </div>
+
+    <div style="display: flex; justify-content: flex-end; gap: 12px;">
+        <a href="/" class="btn btn-secondary">取消</a>
+        <button type="submit" class="btn btn-primary" hx-indicator="this">保存设置</button>
+    </div>
+</form>
+
+<script>
+// 校验时间格式 HH:MM
+function isValidTime(str) {
+    return /^([01]\d|2[0-3]):[0-5]\d$/.test(str);
+}
+
+// 获取下一个时间（当前时间 + 1小时）
+function getNextHour(timeStr) {
+    if (!timeStr || !isValidTime(timeStr)) return '09:00';
+    const [hours, minutes] = timeStr.split(':').map(Number);
+    const nextHour = (hours + 1) % 24;
+    return `${String(nextHour).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
+}
+
+// 添加时间规则
+function addTimeRule() {
+    const container = document.getElementById('time-rules-container');
+    const emptyState = container.querySelector('.empty-state');
+    if (emptyState) emptyState.remove();
+
+    // 获取上一个规则的结束时间作为新规则的开始时间
+    const lastEndInput = container.querySelector('.tag-rule:last-child input[name="time_rule_end"]');
+    let startTime = '08:00';
+    if (lastEndInput && isValidTime(lastEndInput.value)) {
+        startTime = getNextHour(lastEndInput.value);
+    }
+    const endTime = getNextHour(startTime);
+
+    const html = `
+        <div class="tag-rule">
+            <label style="font-size: 13px; color: var(--text-secondary);">开始</label>
+            <input type="text" name="time_rule_start" value="${startTime}" required style="width: 120px;" list="time-options" placeholder="如 08:00" onchange="onTimeChange(this)">
+            <label style="font-size: 13px; color: var(--text-secondary);">结束</label>
+            <input type="text" name="time_rule_end" value="${endTime}" required style="width: 120px;" list="time-options" placeholder="如 18:00">
+            <label style="font-size: 13px; color: var(--text-secondary);">篇数</label>
+            <input type="number" name="time_rule_count" value="1" min="1" required style="width: 80px;">
+            <button type="button" class="remove-btn" onclick="this.closest('.tag-rule').remove()" title="删除">×</button>
+        </div>
+    `;
+    container.insertAdjacentHTML('beforeend', html);
+    
+    // 隐藏错误提示
+    document.getElementById('time-rules-error').style.display = 'none';
+}
+
+// 开始时间变化时，检查并更新结束时间
+function onTimeChange(startInput) {
+    const ruleDiv = startInput.closest('.tag-rule');
+    const endInput = ruleDiv.querySelector('input[name="time_rule_end"]');
+    
+    // 校验输入格式
+    if (!isValidTime(startInput.value)) {
+        startInput.value = startInput.value.replace(/[^0-9:]/g, '').substring(0, 5);
+        return;
+    }
+    
+    if (!isValidTime(endInput.value) || endInput.value <= startInput.value) {
+        endInput.value = getNextHour(startInput.value);
+    }
+}
+
+// 添加标签规则
+function addTagRule() {
+    const container = document.getElementById('tag-rules-container');
+    const tags = {{ tags | tojson }};
+    const emptyState = container.querySelector('.empty-state');
+    if (emptyState) emptyState.remove();
+
+    let options = '<option value="">请选择标签</option>';
+    for (const tag of tags) {
+        options += `<option value="${tag}">${tag}</option>`;
+    }
+
+    const html = `
+        <div class="tag-rule">
+            <select name="tag_rule_tag" required>${options}</select>
+            <select name="tag_rule_operator" required>
+                <option value="=">等于 (=)</option>
+                <option value=">">大于 (>)</option>
+                <option value=">=" selected>至少 (>=)</option>
+            </select>
+            <input type="number" name="tag_rule_count" value="1" min="1" required placeholder="数量" style="width: 80px;">
+            <button type="button" class="remove-btn" onclick="this.closest('.tag-rule').remove()" title="删除">×</button>
+        </div>
+    `;
+    container.insertAdjacentHTML('beforeend', html);
+    
+    // 隐藏错误提示
+    document.getElementById('tag-rules-error').style.display = 'none';
+}
+
+// 验证图片数量
+function validateImageCount() {
+    const min = parseInt(document.getElementById('min-images').value) || 1;
+    const max = parseInt(document.getElementById('max-images').value) || 9;
+    const errorEl = document.getElementById('min-images-error');
+    
+    if (min > max) {
+        errorEl.style.display = 'block';
+        return false;
+    } else {
+        errorEl.style.display = 'none';
+        return true;
+    }
+}
+
+// 时间转分钟数
+function timeToMinutes(timeStr) {
+    const [h, m] = timeStr.split(':').map(Number);
+    return h * 60 + m;
+}
+
+// 表单验证
+function validateForm() {
+    let valid = true;
+    
+    // 验证时间规则
+    const timeRules = document.querySelectorAll('#time-rules-container .tag-rule');
+    const timeError = document.getElementById('time-rules-error');
+    
+    if (timeRules.length === 0) {
+        timeError.style.display = 'block';
+        timeError.textContent = '请至少添加一条时间规则';
+        valid = false;
+    } else {
+        // 检查每个时间规则的字段
+        let hasEmpty = false;
+        let hasInvalidTime = false;
+        let hasInvalidRange = false;
+        const timeRanges = [];
+        
+        timeRules.forEach(rule => {
+            const start = rule.querySelector('input[name="time_rule_start"]').value;
+            const end = rule.querySelector('input[name="time_rule_end"]').value;
+            const count = rule.querySelector('input[name="time_rule_count"]').value;
+            
+            if (!start || !end || !count) {
+                hasEmpty = true;
+            }
+            if (!isValidTime(start) || !isValidTime(end)) {
+                hasInvalidTime = true;
+            }
+            // 检查开始时间不能晚于结束时间
+            if (isValidTime(start) && isValidTime(end)) {
+                if (start >= end) {
+                    hasInvalidRange = true;
+                }
+                timeRanges.push({ start, end });
+            }
+        });
+        
+        // 检查时间重叠
+        let hasOverlap = false;
+        for (let i = 0; i < timeRanges.length; i++) {
+            for (let j = i + 1; j < timeRanges.length; j++) {
+                const a = timeRanges[i];
+                const b = timeRanges[j];
+                if (a.start < b.end && b.start < a.end) {
+                    hasOverlap = true;
+                    break;
+                }
+            }
+            if (hasOverlap) break;
+        }
+        
+        if (hasEmpty) {
+            timeError.style.display = 'block';
+            timeError.textContent = '时间规则的所有字段都必填';
+            valid = false;
+        } else if (hasInvalidTime) {
+            timeError.style.display = 'block';
+            timeError.textContent = '时间格式不正确，请使用 HH:MM 格式（如 08:00）';
+            valid = false;
+        } else if (hasInvalidRange) {
+            timeError.style.display = 'block';
+            timeError.textContent = '开始时间不能晚于或等于结束时间';
+            valid = false;
+        } else if (hasOverlap) {
+            timeError.style.display = 'block';
+            timeError.textContent = '时间段不能重叠';
+            valid = false;
+        } else {
+            timeError.style.display = 'none';
+        }
+    }
+    
+    // 验证图片数量
+    if (!validateImageCount()) {
+        valid = false;
+    }
+    
+    // 验证标签规则（如果有的话）
+    const tagRules = document.querySelectorAll('#tag-rules-container .tag-rule');
+    const tagError = document.getElementById('tag-rules-error');
+    let hasInvalidTagRule = false;
+    
+    tagRules.forEach(rule => {
+        const tag = rule.querySelector('select[name="tag_rule_tag"]').value;
+        const operator = rule.querySelector('select[name="tag_rule_operator"]').value;
+        const count = rule.querySelector('input[name="tag_rule_count"]').value;
+        
+        if (!tag || !operator || !count) {
+            hasInvalidTagRule = true;
+        }
+    });
+    
+    if (hasInvalidTagRule) {
+        tagError.style.display = 'block';
+        valid = false;
+    } else {
+        tagError.style.display = 'none';
+    }
+    
+    return valid;
+}
+
+// 实时校验时间输入
+document.addEventListener('input', function(e) {
+    if (e.target.name === 'time_rule_start' || e.target.name === 'time_rule_end') {
+        let val = e.target.value.replace(/[^0-9]/g, '');
+        if (val.length > 2) {
+            val = val.substring(0, 2) + ':' + val.substring(2, 4);
+        }
+        e.target.value = val.substring(0, 5);
+    }
+});
+</script>
+{% endblock %}

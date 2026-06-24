@@ -1,0 +1,6 @@
+<select class="form-input" name="tag" id="upload-tag-select" hx-swap-oob="true">
+    <option value="">无标签</option>
+    {% for tag in tags %}
+    <option value="{{ tag }}">{{ tag }}</option>
+    {% endfor %}
+</select>

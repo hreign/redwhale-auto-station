@@ -1,0 +1,251 @@
+#!/bin/bash
+# RedWhale Auto Station - Startup Script
+# Usage: rwhale start|stop|restart|status
+
+set -e
+
+# 颜色定义
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+CYAN='\033[0;36m'
+NC='\033[0m'
+
+# 配置
+APP_NAME="rwhale"
+APP_DIR="$(cd "$(dirname "$0")" && pwd)"
+PID_FILE="$APP_DIR/.rwhale.pid"
+BRIDGE_PID_FILE="$APP_DIR/.bridge.pid"
+LOG_FILE="$APP_DIR/.rwhale.log"
+BRIDGE_LOG_FILE="$APP_DIR/.bridge.log"
+HOST="0.0.0.0"
+PORT=12580
+
+# 检查是否在项目目录中
+check_app_dir() {
+    if [[ ! -f "$APP_DIR/main.py" ]]; then
+        echo -e "${RED}Error: main.py not found, please run in project directory${NC}"
+        exit 1
+    fi
+}
+
+# 检查 Python 虚拟环境
+check_venv() {
+    if [[ ! -d "$APP_DIR/.venv" ]]; then
+        echo -e "${YELLOW}Virtual environment not found, running uv sync...${NC}"
+        cd "$APP_DIR"
+        uv sync
+    fi
+}
+
+# 启动 bridge server
+start_bridge() {
+    if [[ -f "$BRIDGE_PID_FILE" ]]; then
+        pid=$(cat "$BRIDGE_PID_FILE")
+        if kill -0 "$pid" 2>/dev/null; then
+            echo -e "${YELLOW}Bridge Server already running (PID: $pid)${NC}"
+            return 0
+        fi
+        rm -f "$BRIDGE_PID_FILE"
+    fi
+    
+    echo -e "${CYAN}Starting Bridge Server...${NC}"
+    cd "$APP_DIR"
+    
+    nohup .venv/bin/python scripts/bridge_server.py \
+        > "$BRIDGE_LOG_FILE" 2>&1 &
+    
+    echo $! > "$BRIDGE_PID_FILE"
+    
+    sleep 2
+    
+    if kill -0 "$(cat "$BRIDGE_PID_FILE")" 2>/dev/null; then
+        echo -e "${GREEN}Bridge Server started (PID: $(cat "$BRIDGE_PID_FILE"))${NC}"
+    else
+        echo -e "${RED}Bridge Server failed to start, check log: $BRIDGE_LOG_FILE${NC}"
+        rm -f "$BRIDGE_PID_FILE"
+        return 1
+    fi
+}
+
+# 停止 bridge server
+stop_bridge() {
+    if [[ ! -f "$BRIDGE_PID_FILE" ]]; then
+        return 0
+    fi
+    
+    pid=$(cat "$BRIDGE_PID_FILE")
+    
+    if kill -0 "$pid" 2>/dev/null; then
+        kill "$pid" 2>/dev/null
+        sleep 1
+        if kill -0 "$pid" 2>/dev/null; then
+            kill -9 "$pid" 2>/dev/null
+        fi
+    fi
+    
+    rm -f "$BRIDGE_PID_FILE"
+}
+
+# 启动服务
+start() {
+    check_app_dir
+    check_venv
+    
+    # 检查是否已在运行
+    if [[ -f "$PID_FILE" ]]; then
+        pid=$(cat "$PID_FILE")
+        if kill -0 "$pid" 2>/dev/null; then
+            echo -e "${YELLOW}Web service already running (PID: $pid)${NC}"
+            echo -e "  访问地址: ${CYAN}http://localhost:${PORT}${NC}"
+            return 0
+        fi
+        rm -f "$PID_FILE"
+    fi
+    
+    # 先启动 Bridge Server
+    start_bridge
+    
+    echo -e "${CYAN}Starting RedWhale Auto Station...${NC}"
+    cd "$APP_DIR"
+    
+    nohup .venv/bin/python -m uvicorn main:app \
+        --host "$HOST" \
+        --port "$PORT" \
+        --reload \
+        > "$LOG_FILE" 2>&1 &
+    
+    echo $! > "$PID_FILE"
+    
+    sleep 2
+    
+    if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+        echo -e "${GREEN}RedWhale Auto Station started${NC}"
+        echo -e "  访问地址: ${CYAN}http://localhost:${PORT}${NC}"
+        echo -e "  Web PID: $(cat "$PID_FILE")"
+        if [[ -f "$BRIDGE_PID_FILE" ]]; then
+            echo -e "  Bridge PID: $(cat "$BRIDGE_PID_FILE")"
+        fi
+    else
+        echo -e "${RED}Failed to start, check log: $LOG_FILE${NC}"
+        rm -f "$PID_FILE"
+        stop_bridge
+        return 1
+    fi
+}
+
+# 停止服务
+stop() {
+    local stopped=false
+    
+    # 停止 Web 服务
+    if [[ -f "$PID_FILE" ]]; then
+        pid=$(cat "$PID_FILE")
+        if kill -0 "$pid" 2>/dev/null; then
+            echo -e "${CYAN}Stopping Web service (PID: $pid)...${NC}"
+            kill "$pid"
+            stopped=true
+        fi
+        rm -f "$PID_FILE"
+    fi
+    
+    # 停止 Bridge Server
+    if [[ -f "$BRIDGE_PID_FILE" ]]; then
+        pid=$(cat "$BRIDGE_PID_FILE")
+        if kill -0 "$pid" 2>/dev/null; then
+            echo -e "${CYAN}Stopping Bridge Server (PID: $pid)...${NC}"
+            stopped=true
+        fi
+        stop_bridge
+    fi
+    
+    if [[ "$stopped" == "true" ]]; then
+        sleep 1
+        echo -e "${GREEN}All services stopped${NC}"
+    else
+        echo -e "${YELLOW}Services not running${NC}"
+    fi
+}
+
+# 重启服务
+restart() {
+    stop
+    sleep 1
+    start
+}
+
+# 查看状态
+status() {
+    echo -e "${CYAN}Service Status:${NC}"
+    echo ""
+    
+    # Web 服务状态
+    if [[ -f "$PID_FILE" ]]; then
+        pid=$(cat "$PID_FILE")
+        if kill -0 "$pid" 2>/dev/null; then
+            echo -e "${GREEN}Web service running${NC}"
+            echo -e "  PID: $pid"
+            echo -e "  Address: http://localhost:$PORT"
+        else
+            echo -e "${YELLOW}Web service stopped${NC}"
+        fi
+    else
+        echo -e "${YELLOW}Web service stopped${NC}"
+    fi
+    
+    # Bridge Server status
+    if [[ -f "$BRIDGE_PID_FILE" ]]; then
+        pid=$(cat "$BRIDGE_PID_FILE")
+        if kill -0 "$pid" 2>/dev/null; then
+            echo -e "${GREEN}Bridge Server running${NC}"
+            echo -e "  PID: $pid"
+        else
+            echo -e "${YELLOW}Bridge Server stopped${NC}"
+        fi
+    else
+        echo -e "${YELLOW}Bridge Server stopped${NC}"
+    fi
+    
+    echo ""
+    echo -e "Log files:"
+    echo -e "  Web: $LOG_FILE"
+    echo -e "  Bridge: $BRIDGE_LOG_FILE"
+}
+
+# 显示帮助
+usage() {
+    echo -e "${CYAN}RedWhale Auto Station - Command Help${NC}"
+    echo ""
+    echo "Usage: rwhale <command>"
+    echo ""
+    echo "Commands:"
+    echo "  start     Start services"
+    echo "  stop      Stop services"
+    echo "  restart   Restart services"
+    echo "  status    Check status"
+    echo "  help      Show help"
+    echo ""
+    echo "Examples:"
+    echo "  rwhale start      # Start services"
+    echo "  rwhale stop       # Stop services"
+    echo "  rwhale status     # Check status"
+}
+
+# 主入口
+case "${1:-help}" in
+    start)
+        start
+        ;;
+    stop)
+        stop
+        ;;
+    restart)
+        restart
+        ;;
+    status)
+        status
+        ;;
+    help|*)
+        usage
+        ;;
+esac

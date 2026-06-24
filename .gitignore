@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[codz]
+*$py.class
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+.cursor/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.envrc
+
+# Test / Coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Ruff
+.ruff_cache/
+.mypy_cache/
+
+# Project specific
+data/
+materials/images/
+tasks/
+tmp/
+*.db
+*.sqlite3
+
+# Config (contains sensitive data)
+config/accounts.json
+
+# Text files (generated)
+title.txt
+content.txt
+comment.txt
+
+# Logs
+*.pid
+*.log
