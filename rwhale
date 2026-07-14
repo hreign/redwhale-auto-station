@@ -92,6 +92,12 @@ start() {
     check_app_dir
     check_venv
     
+    # 检查是否启用开发模式
+    local RELOAD_FLAG=""
+    if [[ "${2:-}" == "--dev" ]]; then
+        RELOAD_FLAG="--reload"
+    fi
+    
     # 检查是否已在运行
     if [[ -f "$PID_FILE" ]]; then
         pid=$(cat "$PID_FILE")
@@ -112,7 +118,7 @@ start() {
     nohup .venv/bin/python -m uvicorn main:app \
         --host "$HOST" \
         --port "$PORT" \
-        --reload \
+        $RELOAD_FLAG \
         > "$LOG_FILE" 2>&1 &
     
     echo $! > "$PID_FILE"
@@ -216,7 +222,7 @@ status() {
 usage() {
     echo -e "${CYAN}RedWhale Auto Station - Command Help${NC}"
     echo ""
-    echo "Usage: rwhale <command>"
+    echo "Usage: rwhale <command> [options]"
     echo ""
     echo "Commands:"
     echo "  start     Start services"
@@ -225,16 +231,20 @@ usage() {
     echo "  status    Check status"
     echo "  help      Show help"
     echo ""
+    echo "Options:"
+    echo "  --dev     Enable auto-reload (development mode)"
+    echo ""
     echo "Examples:"
-    echo "  rwhale start      # Start services"
-    echo "  rwhale stop       # Stop services"
-    echo "  rwhale status     # Check status"
+    echo "  rwhale start          # Start in production mode"
+    echo "  rwhale start --dev    # Start in development mode"
+    echo "  rwhale stop           # Stop services"
+    echo "  rwhale status         # Check status"
 }
 
 # 主入口
 case "${1:-help}" in
     start)
-        start
+        start "$2"
         ;;
     stop)
         stop

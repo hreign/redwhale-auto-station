@@ -1,6 +1,8 @@
 """发布调度系统"""
 
+import asyncio
 import json
+import logging
 from datetime import date, datetime
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -12,6 +14,27 @@ from models.publish_log import PublishLog
 from models.task import Task
 from services.publisher import Publisher
 from services.utils import get_total_article_count
+
+logger = logging.getLogger(__name__)
+
+
+def _get_local_timezone():
+    """获取系统本地时区，失败时回退到 Asia/Shanghai"""
+    try:
+        from tzlocal import get_localzone
+        return get_localzone()
+    except Exception:
+        try:
+            from zoneinfo import ZoneInfo
+            import time
+            local_tzname = time.tzname[0]
+            if local_tzname:
+                return ZoneInfo(local_tzname)
+        except Exception:
+            pass
+        logger.warning("无法获取系统时区，使用默认时区 Asia/Shanghai")
+        from zoneinfo import ZoneInfo
+        return ZoneInfo("Asia/Shanghai")
 
 
 class _TaskLock:
@@ -38,15 +61,22 @@ class TaskScheduler:
         self.publisher = Publisher(db)
         self._task_lock = _TaskLock()
         self._current_publisher: Publisher | None = None
+        self._timezone = _get_local_timezone()
 
     def start(self):
         """启动调度器"""
+        try:
+            loop = asyncio.get_event_loop()
+            logger.info(f"调度器已启动，事件循环类型: {type(loop).__name__}")
+        except RuntimeError:
+            logger.info("调度器已启动")
         self.scheduler.start()
         self._schedule_enabled_tasks()
 
     def stop(self):
         """停止调度器"""
         self.scheduler.shutdown()
+        logger.info("调度器已停止")
 
     def _schedule_enabled_tasks(self):
         """调度所有启用的任务"""
@@ -61,6 +91,7 @@ class TaskScheduler:
                     job_task_id = int(job.id.split("_")[1])
                     if job_task_id not in enabled_task_ids:
                         self.scheduler.remove_job(job.id)
+                        logger.info(f"移除定时任务: {job.id}")
 
             for task in enabled_tasks:
                 self.schedule_task(task)
@@ -83,17 +114,18 @@ class TaskScheduler:
 
             self.scheduler.add_job(
                 self._execute_task,
-                CronTrigger(hour=start_hour, minute=start_minute),
+                CronTrigger(hour=start_hour, minute=start_minute, timezone=self._timezone),
                 args=[task.id, idx],
                 id=job_id,
                 name=f"任务{task.id}-规则{idx}",
                 misfire_grace_time=3600,
             )
+            logger.info(f"注册定时任务: 任务{task.id}-规则{idx}, 触发时间: {start_hour}:{start_minute:02d}, 时区: {self._timezone}")
 
     async def _execute_task(self, task_id: int, rule_idx: int = 0):
         """执行任务"""
         if not self._task_lock.acquire(task_id):
-            print(f"任务 {task_id} 跳过：已有相同任务正在执行")
+            logger.warning(f"任务 {task_id} 跳过：已有相同任务正在执行")
             return
 
         db = SessionLocal()
@@ -116,7 +148,7 @@ class TaskScheduler:
             ).count()
 
             if today_count >= daily_quota:
-                print(f"任务 {task.id} 今日已执行 {today_count}/{daily_quota} 次，跳过")
+                logger.info(f"任务 {task.id} 今日已执行 {today_count}/{daily_quota} 次，跳过")
                 return
 
             now = datetime.now()
@@ -127,15 +159,15 @@ class TaskScheduler:
             window_end = now.replace(hour=end_hour, minute=end_minute, second=0, microsecond=0)
 
             if not (window_start <= now <= window_end):
-                print(f"任务 {task.id} 规则 {rule_idx} 不在时间窗口内，跳过")
+                logger.info(f"任务 {task.id} 规则 {rule_idx} 不在时间窗口内，跳过")
                 return
 
-            print(f"开始执行任务 {task.id} 规则 {rule_idx} (今日已执行 {today_count}/{daily_quota})")
+            logger.info(f"开始执行任务 {task.id} 规则 {rule_idx} (今日已执行 {today_count}/{daily_quota})")
             publisher = Publisher(db)
             self._current_publisher = publisher
             result = await publisher.execute_task(task_id)
             if not result.get("success"):
-                print(f"任务 {task.id} 规则 {rule_idx} 执行失败: {result.get('error', '未知错误')}")
+                logger.error(f"任务 {task.id} 规则 {rule_idx} 执行失败: {result.get('error', '未知错误')}")
         finally:
             db.close()
             self._task_lock.release(task_id)

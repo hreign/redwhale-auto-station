@@ -16,12 +16,15 @@ from models.publish_log import PublishLog
 from models.task import Task
 from services.utils import get_total_article_count
 
+BASE_DIR = Path(__file__).parent.parent
+
 
 class Publisher:
     def __init__(self, db: Session):
         self.db = db
-        self.tasks_dir = Path("tasks")
-        self.tasks_dir.mkdir(exist_ok=True)
+        self.base_dir = BASE_DIR
+        self.tasks_dir = BASE_DIR / "tasks"
+        self.tasks_dir.mkdir(parents=True, exist_ok=True)
         self.is_running = False
         self.current_task_id = None
 
@@ -293,14 +296,14 @@ class Publisher:
                                     image_paths: list[str], is_original: bool) -> dict:
         """调用发布脚本 - 将内容写入临时文件后执行"""
         # 写入临时内容文件
-        from pathlib import Path
-        tmp = Path("tasks") / f"_content_{datetime.now().timestamp()}.txt"
+        tmp = self.base_dir / "tasks" / f"_content_{datetime.now().timestamp()}.txt"
         tmp.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_text(f"{title}\n{content}", encoding="utf-8")
 
         try:
+            cli_path = self.base_dir / "scripts" / "cli.py"
             cmd = [
-                sys.executable, "scripts/cli.py", "publish",
+                sys.executable, str(cli_path), "publish",
                 "--title", title,
                 "--content-file", str(tmp),
                 "--images",
@@ -314,6 +317,7 @@ class Publisher:
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                cwd=str(self.base_dir),
             )
 
             try:

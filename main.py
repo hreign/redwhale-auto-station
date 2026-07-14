@@ -1,5 +1,7 @@
 """小红鲸工作台 - 主应用入口"""
 
+import logging
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -14,6 +16,11 @@ from routers import (
     materials_router,
     settings_router,
 )
+
+# 全局日志配置 - 仅输出到 stdout，由启动脚本重定向到 .rwhale.log
+# 避免与启动脚本的文件重定向产生 Windows 文件锁冲突
+_log_format = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+logging.basicConfig(level=logging.INFO, format=_log_format, stream=sys.stdout)
 
 
 @asynccontextmanager

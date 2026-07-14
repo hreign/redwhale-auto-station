@@ -25,6 +25,11 @@ if "%1"=="status" goto status
 goto help
 
 :start
+    if "%2"=="--dev" (
+        set "RELOAD_FLAG=--reload"
+    ) else (
+        set "RELOAD_FLAG="
+    )
     call :start_bridge
     call :start_web
     exit /b 0
@@ -35,6 +40,8 @@ goto help
         taskkill /PID !OLD_PID! /F >nul 2>&1
         del "%BRIDGE_PID_FILE%" 2>nul
     )
+    
+    taskkill /FI "WINDOWTITLE eq BridgeServer" /F >nul 2>&1
     
     echo [Info] Starting Bridge Server...
     cd /d "%APP_DIR%"
@@ -55,9 +62,12 @@ goto help
         del "%PID_FILE%" 2>nul
     )
     
+    taskkill /FI "WINDOWTITLE eq RedWhaleAutoStation" /F >nul 2>&1
+    timeout /t 1 /nobreak >nul
+    
     echo [Info] Starting RedWhale Auto Station...
     cd /d "%APP_DIR%"
-    start "RedWhaleAutoStation" /B cmd /c ".venv\Scripts\python.exe -m uvicorn main:app --host %HOST% --port %PORT% --reload > .rwhale.log 2>&1"
+    start "RedWhaleAutoStation" /B cmd /c ".venv\Scripts\python.exe -m uvicorn main:app --host %HOST% --port %PORT% %RELOAD_FLAG% > .rwhale.log 2>&1"
     timeout /t 3 /nobreak >nul
     
     echo.
@@ -119,7 +129,7 @@ goto help
     echo.
     echo RedWhale Auto Station
     echo.
-    echo Usage: rwhale ^<command^>
+    echo Usage: rwhale ^<command^> [options]
     echo.
     echo Commands:
     echo   start     Start services
@@ -127,5 +137,12 @@ goto help
     echo   restart   Restart services
     echo   status    Check status
     echo   help      Show help
+    echo.
+    echo Options:
+    echo   --dev     Enable auto-reload (development mode)
+    echo.
+    echo Examples:
+    echo   rwhale start          Start in production mode
+    echo   rwhale start --dev    Start in development mode
     echo.
     exit /b 0
