@@ -242,8 +242,9 @@ class Publisher:
             # 复制图片
             image_paths = []
             for img in selected_images:
-                dest = task_dir / Path(img.path).name
-                shutil.copy2(img.path, dest)
+                src = Path(img.path)
+                dest = task_dir / src.name
+                shutil.copy2(str(src), dest)
                 image_paths.append(str(dest))
 
             # 调用发布脚本

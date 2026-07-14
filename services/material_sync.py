@@ -1,6 +1,5 @@
 """素材同步服务"""
 
-import os
 from pathlib import Path
 
 from sqlalchemy.orm import Session
@@ -36,14 +35,14 @@ class MaterialSync:
                 for file_path in tag_dir.iterdir():
                     if file_path.is_file() and file_path.suffix.lower() in supported_formats:
                         image_files.append({
-                            "path": str(file_path),
+                            "path": file_path.as_posix(),
                             "tag": tag_name,
                         })
 
         for file_path in self.images_dir.iterdir():
             if file_path.is_file() and file_path.suffix.lower() in supported_formats:
                 image_files.append({
-                    "path": str(file_path),
+                    "path": file_path.as_posix(),
                     "tag": None,
                 })
 
@@ -56,9 +55,17 @@ class MaterialSync:
             tag = file_info.get("tag")
 
             existing = self.db.query(Material).filter(Material.path == file_path).first()
+            # 兼容已有数据库中的反斜杠路径
+            if not existing:
+                existing = self.db.query(Material).filter(
+                    Material.path == file_path.replace("/", "\\")
+                ).first()
             if existing:
                 if existing.tag != tag:
                     existing.tag = tag
+                # 如果旧路径是反斜杠格式，更新为正斜杠
+                if existing.path != file_path:
+                    existing.path = file_path
             else:
                 material = Material(path=file_path, tag=tag)
                 self.db.add(material)
@@ -69,7 +76,7 @@ class MaterialSync:
         """删除数据库中已不存在的文件记录"""
         materials = self.db.query(Material).all()
         for material in materials:
-            if not os.path.exists(material.path):
+            if not Path(material.path).exists():
                 self.db.delete(material)
         self.db.commit()
 
@@ -123,8 +130,8 @@ class MaterialSync:
         if not material:
             return False
 
-        if os.path.exists(material.path):
-            os.remove(material.path)
+        if Path(material.path).exists():
+            Path(material.path).unlink()
 
         self.db.delete(material)
         self.db.commit()
@@ -144,7 +151,7 @@ class MaterialSync:
 
         if old_path.exists():
             old_path.rename(new_path)
-            material.path = str(new_path)
+            material.path = new_path.as_posix()
             material.tag = new_tag
             self.db.commit()
             return True
