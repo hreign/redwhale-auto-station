@@ -33,6 +33,10 @@ if %errorlevel% neq 0 (
 echo Installing Python...
 python-installer.exe /quiet InstallAllUsers=0 PrependPath=1 Include_test=0
 del python-installer.exe 2>nul
+echo Refreshing PATH for current session...
+for /f "tokens=2*" %%a in ('reg query "HKCU\Environment" /v Path 2^>nul') do set "USER_PATH=%%b"
+for /f "tokens=2*" %%a in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v Path 2^>nul') do set "SYS_PATH=%%b"
+set "PATH=%SYS_PATH%;%USER_PATH%"
 echo Python installed!
 
 :python_ok
@@ -54,7 +58,7 @@ echo [Select uv Mirror]
 echo.
 echo   1. Tsinghua (Recommended)
 echo   2. Aliyun
-echo   3. Huawei
+echo   3. Tencent
 echo.
 set /p "uv_choice=Select (1-3): "
 if "%uv_choice%"=="" set uv_choice=1
@@ -68,10 +72,12 @@ if %errorlevel% neq 0 (
     pause
     exit /b 1
 )
-set "PATH=%USERPROFILE%\AppData\Local\Programs\Python\Python312\Scripts;%PATH%"
+for /f "delims=" %%i in ('python -c "import sysconfig; print(sysconfig.get_path('Scripts'))"') do set "PYTHON_SCRIPTS=%%i"
+set "PATH=%PYTHON_SCRIPTS%;%PATH%"
 uv --version >nul 2>&1
 if %errorlevel% neq 0 (
-    set "PATH=%USERPROFILE%\AppData\Roaming\Python\Python312\Scripts;%PATH%"
+    for /f "delims=" %%i in ('python -c "import sysconfig; print(sysconfig.get_path('Scripts', 'user'))"') do set "PYTHON_USER_SCRIPTS=%%i"
+    set "PATH=%PYTHON_USER_SCRIPTS%;%PATH%"
 )
 echo uv installed!
 
@@ -79,13 +85,7 @@ echo uv installed!
 echo.
 
 echo ========================================
-echo [3/4] Getting project code...
-echo ========================================
-echo Project code ready
-echo.
-
-echo ========================================
-echo [4/4] Installing dependencies...
+echo [3/4] Installing dependencies...
 echo ========================================
 if not exist "pyproject.toml" (
     echo pyproject.toml not found
@@ -106,11 +106,11 @@ echo Dependencies installed!
 echo.
 
 echo ========================================
-echo [5/5] Creating default folders...
+echo [4/4] Creating default folders...
 echo ========================================
-if not exist "%APP_DIR%materials\images" mkdir "%APP_DIR%materials\images"
-if not exist "%APP_DIR%data" mkdir "%APP_DIR%data"
-if not exist "%APP_DIR%tasks" mkdir "%APP_DIR%tasks"
+if not exist "%~dp0materials\images" mkdir "%~dp0materials\images"
+if not exist "%~dp0data" mkdir "%~dp0data"
+if not exist "%~dp0tasks" mkdir "%~dp0tasks"
 echo Default folders created!
 echo.
 
