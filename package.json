@@ -1,0 +1,35 @@
+{
+  "name": "redwhale-auto-station",
+  "version": "1.0.0",
+  "description": "基于 xiaohongshu-skills 的个人社媒运营助理",
+  "type": "module",
+  "scripts": {
+    "dev:server": "node --watch server.js",
+    "dev:web": "vite --config web/vite.config.js",
+    "dev": "concurrently -n server,web -c blue,green \"pnpm dev:server\" \"pnpm dev:web\"",
+    "build": "vite build --config web/vite.config.js",
+    "start": "cross-env NODE_ENV=production node server.js",
+    "preview": "pnpm build && pnpm start"
+  },
+  "dependencies": {
+    "@fastify/http-proxy": "^9.0.0",
+    "@fastify/multipart": "^8.3.0",
+    "@fastify/static": "^7.0.4",
+    "better-sqlite3": "^13.0.3",
+    "cron": "^3.1.7",
+    "fastify": "^4.28.0",
+    "vue": "^3.5.12",
+    "vue-router": "^4.4.5",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^5.1.4",
+    "concurrently": "^9.0.1",
+    "cross-env": "^7.0.3",
+    "pino-pretty": "^13.1.3",
+    "vite": "^5.4.10"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

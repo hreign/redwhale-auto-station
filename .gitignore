@@ -9,7 +9,7 @@ build/
 .eggs/
 
 # Virtual environment
-.venv/
+bridge/.venv/
 venv/
 env/
 
@@ -42,9 +42,9 @@ htmlcov/
 .mypy_cache/
 
 # Project specific
-data/
-materials/images/
-tasks/
+server/data/
+server/materials/images/
+server/tasks/
 tmp/
 *.db
 *.sqlite3
@@ -60,3 +60,8 @@ comment.txt
 # Logs
 *.pid
 *.log
+
+# Node.js
+node_modules/
+server/public/
+.pnpm-debug.log*

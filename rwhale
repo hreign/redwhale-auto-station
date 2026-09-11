@@ -23,17 +23,26 @@ PORT=12580
 
 # 检查是否在项目目录中
 check_app_dir() {
-    if [[ ! -f "$APP_DIR/main.py" ]]; then
-        echo -e "${RED}Error: main.py not found, please run in project directory${NC}"
+    if [[ ! -f "$APP_DIR/server.js" ]]; then
+        echo -e "${RED}Error: server.js not found, please run in project directory${NC}"
         exit 1
     fi
 }
 
-# 检查 Python 虚拟环境
-check_venv() {
-    if [[ ! -d "$APP_DIR/.venv" ]]; then
-        echo -e "${YELLOW}Virtual environment not found, running uv sync...${NC}"
+# 检查 Node 依赖
+check_deps() {
+    if [[ ! -d "$APP_DIR/node_modules" ]]; then
+        echo -e "${YELLOW}node_modules not found, running pnpm install...${NC}"
         cd "$APP_DIR"
+        pnpm install
+    fi
+}
+
+# 检查 Python 虚拟环境（bridge server 仍需 Python，位于 bridge/.venv）
+check_venv() {
+    if [[ ! -d "$APP_DIR/bridge/.venv" ]]; then
+        echo -e "${YELLOW}Python virtual environment not found, running uv sync...${NC}"
+        cd "$APP_DIR/bridge"
         uv sync
     fi
 }
@@ -48,17 +57,17 @@ start_bridge() {
         fi
         rm -f "$BRIDGE_PID_FILE"
     fi
-    
+
     echo -e "${CYAN}Starting Bridge Server...${NC}"
     cd "$APP_DIR"
-    
-    nohup .venv/bin/python scripts/bridge_server.py \
+
+    nohup bridge/.venv/bin/python bridge/bridge_server.py \
         > "$BRIDGE_LOG_FILE" 2>&1 &
-    
+
     echo $! > "$BRIDGE_PID_FILE"
-    
+
     sleep 2
-    
+
     if kill -0 "$(cat "$BRIDGE_PID_FILE")" 2>/dev/null; then
         echo -e "${GREEN}Bridge Server started (PID: $(cat "$BRIDGE_PID_FILE"))${NC}"
     else
@@ -73,9 +82,9 @@ stop_bridge() {
     if [[ ! -f "$BRIDGE_PID_FILE" ]]; then
         return 0
     fi
-    
+
     pid=$(cat "$BRIDGE_PID_FILE")
-    
+
     if kill -0 "$pid" 2>/dev/null; then
         kill "$pid" 2>/dev/null
         sleep 1
@@ -83,21 +92,16 @@ stop_bridge() {
             kill -9 "$pid" 2>/dev/null
         fi
     fi
-    
+
     rm -f "$BRIDGE_PID_FILE"
 }
 
 # 启动服务
 start() {
     check_app_dir
+    check_deps
     check_venv
-    
-    # 检查是否启用开发模式
-    local RELOAD_FLAG=""
-    if [[ "${2:-}" == "--dev" ]]; then
-        RELOAD_FLAG="--reload"
-    fi
-    
+
     # 检查是否已在运行
     if [[ -f "$PID_FILE" ]]; then
         pid=$(cat "$PID_FILE")
@@ -108,23 +112,20 @@ start() {
         fi
         rm -f "$PID_FILE"
     fi
-    
+
     # 先启动 Bridge Server
     start_bridge
-    
+
     echo -e "${CYAN}Starting RedWhale Auto Station...${NC}"
     cd "$APP_DIR"
-    
-    nohup .venv/bin/python -m uvicorn main:app \
-        --host "$HOST" \
-        --port "$PORT" \
-        $RELOAD_FLAG \
+
+    nohup node server.js \
         > "$LOG_FILE" 2>&1 &
-    
+
     echo $! > "$PID_FILE"
-    
+
     sleep 2
-    
+
     if kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
         echo -e "${GREEN}RedWhale Auto Station started${NC}"
         echo -e "  访问地址: ${CYAN}http://localhost:${PORT}${NC}"
@@ -143,7 +144,7 @@ start() {
 # 停止服务
 stop() {
     local stopped=false
-    
+
     # 停止 Web 服务
     if [[ -f "$PID_FILE" ]]; then
         pid=$(cat "$PID_FILE")
@@ -154,7 +155,7 @@ stop() {
         fi
         rm -f "$PID_FILE"
     fi
-    
+
     # 停止 Bridge Server
     if [[ -f "$BRIDGE_PID_FILE" ]]; then
         pid=$(cat "$BRIDGE_PID_FILE")
@@ -164,7 +165,7 @@ stop() {
         fi
         stop_bridge
     fi
-    
+
     if [[ "$stopped" == "true" ]]; then
         sleep 1
         echo -e "${GREEN}All services stopped${NC}"
@@ -184,7 +185,7 @@ restart() {
 status() {
     echo -e "${CYAN}Service Status:${NC}"
     echo ""
-    
+
     # Web 服务状态
     if [[ -f "$PID_FILE" ]]; then
         pid=$(cat "$PID_FILE")
@@ -198,7 +199,7 @@ status() {
     else
         echo -e "${YELLOW}Web service stopped${NC}"
     fi
-    
+
     # Bridge Server status
     if [[ -f "$BRIDGE_PID_FILE" ]]; then
         pid=$(cat "$BRIDGE_PID_FILE")
@@ -211,7 +212,7 @@ status() {
     else
         echo -e "${YELLOW}Bridge Server stopped${NC}"
     fi
-    
+
     echo ""
     echo -e "Log files:"
     echo -e "  Web: $LOG_FILE"
@@ -222,7 +223,7 @@ status() {
 usage() {
     echo -e "${CYAN}RedWhale Auto Station - Command Help${NC}"
     echo ""
-    echo "Usage: rwhale <command> [options]"
+    echo "Usage: rwhale <command>"
     echo ""
     echo "Commands:"
     echo "  start     Start services"
@@ -231,12 +232,8 @@ usage() {
     echo "  status    Check status"
     echo "  help      Show help"
     echo ""
-    echo "Options:"
-    echo "  --dev     Enable auto-reload (development mode)"
-    echo ""
     echo "Examples:"
-    echo "  rwhale start          # Start in production mode"
-    echo "  rwhale start --dev    # Start in development mode"
+    echo "  rwhale start          # Start services"
     echo "  rwhale stop           # Stop services"
     echo "  rwhale status         # Check status"
 }
@@ -244,7 +241,7 @@ usage() {
 # 主入口
 case "${1:-help}" in
     start)
-        start "$2"
+        start
         ;;
     stop)
         stop

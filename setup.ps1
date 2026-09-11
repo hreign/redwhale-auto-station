@@ -121,14 +121,25 @@ Write-Host ""
 Write-Color "=========================================" Cyan
 Write-Color "[4/4] Installing dependencies..." Cyan
 Write-Color "=========================================" Cyan
-if (Test-Path "pyproject.toml") {
+if (Test-Path "bridge\pyproject.toml") {
     if ($null -ne $uvMirror) {
         $env:UV_INDEX_URL = $uvMirror.Url
     }
+    Push-Location bridge
     uv sync
-    Write-Color "Dependencies installed!" Green
+    Pop-Location
+    Write-Color "Python dependencies installed!" Green
 } else {
-    Write-Color "pyproject.toml not found" Yellow
+    Write-Color "bridge\pyproject.toml not found" Yellow
+}
+Write-Host ""
+
+Write-Color "Installing Node.js dependencies..." Cyan
+try {
+    pnpm install
+    Write-Color "Node.js dependencies installed!" Green
+} catch {
+    Write-Color "pnpm not found, please install pnpm first: npm install -g pnpm" Yellow
 }
 Write-Host ""
 
@@ -136,9 +147,9 @@ Write-Color "=========================================" Cyan
 Write-Color "[5/5] Creating default folders..." Cyan
 Write-Color "=========================================" Cyan
 $dirs = @(
-    "$PSScriptRoot\materials\images",
-    "$PSScriptRoot\data",
-    "$PSScriptRoot\tasks"
+    "$PSScriptRoot\server\materials\images",
+    "$PSScriptRoot\server\data",
+    "$PSScriptRoot\server\tasks"
 )
 foreach ($dir in $dirs) {
     if (-not (Test-Path $dir)) {

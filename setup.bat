@@ -87,30 +87,44 @@ echo.
 echo ========================================
 echo [3/4] Installing dependencies...
 echo ========================================
-if not exist "pyproject.toml" (
-    echo pyproject.toml not found
+if not exist "bridge\pyproject.toml" (
+    echo bridge\pyproject.toml not found
     pause
     exit /b 1
 )
 if not defined UV_URL set "UV_URL=https://pypi.tuna.tsinghua.edu.cn/simple"
 set "UV_INDEX_URL=%UV_URL%"
+cd bridge
 uv sync
+cd ..
 if %errorlevel% neq 0 (
     echo.
-    echo Dependencies install failed!
+    echo Python dependencies install failed!
     echo Please check the error messages above.
     pause
     exit /b 1
 )
-echo Dependencies installed!
+echo Python dependencies installed!
+echo.
+
+echo Installing Node.js dependencies...
+call pnpm install
+if %errorlevel% neq 0 (
+    echo.
+    echo Node.js dependencies install failed!
+    echo Please install pnpm first: npm install -g pnpm
+    pause
+    exit /b 1
+)
+echo Node.js dependencies installed!
 echo.
 
 echo ========================================
 echo [4/4] Creating default folders...
 echo ========================================
-if not exist "%~dp0materials\images" mkdir "%~dp0materials\images"
-if not exist "%~dp0data" mkdir "%~dp0data"
-if not exist "%~dp0tasks" mkdir "%~dp0tasks"
+if not exist "%~dp0server\materials\images" mkdir "%~dp0server\materials\images"
+if not exist "%~dp0server\data" mkdir "%~dp0server\data"
+if not exist "%~dp0server\tasks" mkdir "%~dp0server\tasks"
 echo Default folders created!
 echo.
 

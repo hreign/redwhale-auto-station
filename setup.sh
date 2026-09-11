@@ -146,14 +146,26 @@ echo ""
 echo -e "${CYAN}=========================================${NC}"
 echo -e "${CYAN}[4/4] Installing dependencies...${NC}"
 echo -e "${CYAN}=========================================${NC}"
-if [[ -f "pyproject.toml" ]]; then
+if [[ -f "bridge/pyproject.toml" ]]; then
     if [[ -n "$uv_url" ]]; then
         export UV_INDEX_URL="$uv_url"
     fi
+    cd bridge
     uv sync
-    echo -e "${GREEN}Dependencies installed!${NC}"
+    cd ..
+    echo -e "${GREEN}Python dependencies installed!${NC}"
 else
-    echo "pyproject.toml not found"
+    echo "bridge/pyproject.toml not found"
+fi
+echo ""
+
+# Node.js 依赖
+echo -e "${CYAN}Installing Node.js dependencies...${NC}"
+if command -v pnpm &> /dev/null; then
+    pnpm install
+    echo -e "${GREEN}Node.js dependencies installed!${NC}"
+else
+    echo -e "${YELLOW}pnpm not found, please install pnpm first: npm install -g pnpm${NC}"
 fi
 echo ""
 
@@ -183,9 +195,9 @@ fi
 echo -e "${CYAN}=========================================${NC}"
 echo -e "${CYAN}[5/5] Creating default folders...${NC}"
 echo -e "${CYAN}=========================================${NC}"
-mkdir -p "$SCRIPT_DIR/materials/images" 2>/dev/null || true
-mkdir -p "$SCRIPT_DIR/data" 2>/dev/null || true
-mkdir -p "$SCRIPT_DIR/tasks" 2>/dev/null || true
+mkdir -p "$SCRIPT_DIR/server/materials/images" 2>/dev/null || true
+mkdir -p "$SCRIPT_DIR/server/data" 2>/dev/null || true
+mkdir -p "$SCRIPT_DIR/server/tasks" 2>/dev/null || true
 echo -e "${GREEN}Default folders created!${NC}"
 echo ""
 
