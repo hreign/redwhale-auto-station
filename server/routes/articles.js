@@ -15,6 +15,12 @@ function checkMaterialsValid(article) {
   return { materialsValid: missing.length === 0, materialsMissing: missing }
 }
 
+/** 将 Date 格式化为本地时间字符串 YYYY-MM-DD HH:mm:ss（避免 toISOString 的 UTC 偏移问题） */
+function formatLocalDateTime(d) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+}
+
 /** 根据系统配置的时间规则计算下一个发布时间 */
 function calculateNextSchedule(existingScheduledTimes = []) {
   const task = Task.createOrGet()
@@ -22,10 +28,11 @@ function calculateNextSchedule(existingScheduledTimes = []) {
   if (rules.length === 0) return null
 
   const now = new Date()
-  // 收集已占用的时间点（今天）
+  // 收集已占用的时间点（按本地日期过滤）
+  const todayStr = formatLocalDateTime(now).slice(0, 10)
   const occupied = new Set(
     existingScheduledTimes
-      .filter((t) => t && t.startsWith(now.toISOString().slice(0, 10)))
+      .filter((t) => t && t.startsWith(todayStr))
       .map((t) => t)
   )
 
@@ -33,7 +40,7 @@ function calculateNextSchedule(existingScheduledTimes = []) {
   for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
     const date = new Date(now)
     date.setDate(date.getDate() + dayOffset)
-    const dateStr = date.toISOString().slice(0, 10)
+    const dateStr = formatLocalDateTime(date).slice(0, 10)
 
     for (const rule of rules) {
       const [sh, sm] = rule.start_time.split(':').map(Number)
@@ -50,7 +57,7 @@ function calculateNextSchedule(existingScheduledTimes = []) {
       for (let i = 0; i < count; i++) {
         const t = new Date(windowStart.getTime() + step * i + step / 2)
         if (t <= now) continue
-        const ts = t.toISOString().slice(0, 19).replace('T', ' ')
+        const ts = formatLocalDateTime(t)
         if (!occupied.has(ts)) {
           return ts
         }
@@ -99,17 +106,12 @@ export async function registerArticleRoutes(app) {
     if (!Array.isArray(materials) || materials.length === 0) {
       return reply.code(400).send({ success: false, error: '素材不能为空，请至少选择一个素材' })
     }
-
-    // 若未指定发布时间，自动计算
-    let finalScheduledAt = scheduledAt
-    if (!finalScheduledAt) {
-      const pending = Article.pendingScheduled()
-      const occupied = pending.map((a) => a.scheduled_at)
-      finalScheduledAt = calculateNextSchedule(occupied)
+    if (!scheduledAt) {
+      return reply.code(400).send({ success: false, error: '发布时间不能为空，请指定发布时间' })
     }
 
-    Article.create({ title, content, isOriginal, materials, scheduledAt: finalScheduledAt })
-    return { success: true, message: '文章已创建', scheduledAt: finalScheduledAt }
+    Article.create({ title, content, isOriginal, materials, scheduledAt })
+    return { success: true, message: '文章已创建', scheduledAt }
   })
 
   // 更新文章

@@ -25,7 +25,7 @@
               <th>标题</th>
               <th>原创</th>
               <th>素材</th>
-              <th>定时发布</th>
+              <th>发布时间</th>
               <th>状态</th>
               <th>操作</th>
             </tr>
@@ -106,7 +106,7 @@
           <div class="form-group">
             <label class="form-label">素材选择 <span style="color: var(--danger);">*</span></label>
             <div style="display: flex; gap: 8px; margin-bottom: 8px;">
-              <button type="button" class="btn btn-secondary btn-sm" @click="showMaterialPicker = true">从素材库选择</button>
+              <button type="button" class="btn btn-secondary btn-sm" @click="openMaterialPicker">从素材库选择</button>
               <button type="button" class="btn btn-secondary btn-sm" @click="randomSelect" :disabled="loadingMaterials">随机选择</button>
               <span style="color: var(--text-secondary); font-size: 12px; align-self: center;">
                 已选 {{ articleForm.materials.length }} 个{{ hasVideo ? '（含视频，只能选1个）' : '' }}
@@ -124,17 +124,10 @@
             </div>
           </div>
 
-          <!-- 定时发布 -->
+          <!-- 发布时间 -->
           <div class="form-group">
-            <label class="form-label">定时发布</label>
-            <div style="display: flex; gap: 8px; align-items: center;">
-              <input type="datetime-local" class="form-input" v-model="articleForm.scheduledAt" style="flex: 1;">
-              <button type="button" class="btn btn-secondary btn-sm" @click="autoSchedule" :disabled="scheduling">
-                {{ scheduling ? '计算中...' : '自动计算' }}
-              </button>
-              <button type="button" class="btn btn-secondary btn-sm" @click="articleForm.scheduledAt = ''">清除</button>
-            </div>
-            <p style="color: var(--text-secondary); font-size: 12px; margin-top: 4px;">保存时若未指定时间，将自动根据系统配置计算</p>
+            <label class="form-label">发布时间 <span style="color: var(--danger);">*</span></label>
+            <input type="datetime-local" class="form-input" v-model="articleForm.scheduledAt" required>
           </div>
 
           <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -167,6 +160,7 @@
             <option value="video">视频</option>
           </select>
           <button class="btn btn-secondary btn-sm" @click="loadPicker">搜索</button>
+          <button class="btn btn-secondary btn-sm" title="获取最新素材数据" @click="loadPicker(pickerPage)">刷新</button>
         </div>
         <div v-if="pickerMaterials.length > 0" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 12px; max-height: 400px; overflow-y: auto;">
           <div
@@ -295,6 +289,17 @@ function openCreate() {
   articleForm.materials = []
   articleForm.scheduledAt = ''
   showEditor.value = true
+  fillNextSchedule()
+}
+
+// 新建文章时默认填入按系统配置计算的下一个发布时间
+async function fillNextSchedule() {
+  try {
+    const res = await api.getNextSchedule()
+    if (res.scheduledAt) {
+      articleForm.scheduledAt = res.scheduledAt.replace(' ', 'T').slice(0, 16)
+    }
+  } catch {}
 }
 
 function openEdit(a) {
@@ -327,6 +332,10 @@ async function saveArticle() {
   }
   if (articleForm.materials.length === 0) {
     toast.show('请至少选择一个素材', 'error')
+    return
+  }
+  if (!articleForm.scheduledAt) {
+    toast.show('请指定发布时间', 'error')
     return
   }
   savingArticle.value = true
@@ -399,6 +408,11 @@ async function loadPicker(p = 1) {
   }
 }
 
+function openMaterialPicker() {
+  showMaterialPicker.value = true
+  loadPicker(1)
+}
+
 function isSelected(m) {
   if (!m) return false
   return articleForm.materials.some((x) => x.path === m.path)
@@ -437,13 +451,19 @@ function toggleSelect(m) {
   }
 }
 
-// 系统默认配置（随机图片数量）
-const defaultConfig = ref({ randomImageCount: 6 })
+// 系统默认配置（随机图片数量范围）
+const defaultConfig = ref({ randomImageMin: 3, randomImageMax: 6 })
 
 async function loadDefaultConfig() {
   try {
     const res = await api.getSettings()
-    defaultConfig.value = res.defaultConfig || { randomImageCount: 6 }
+    const dc = res.defaultConfig || {}
+    if (dc.randomImageMin && dc.randomImageMax) {
+      defaultConfig.value = { randomImageMin: dc.randomImageMin, randomImageMax: dc.randomImageMax }
+    } else if (dc.randomImageCount) {
+      // 兼容旧的单值配置
+      defaultConfig.value = { randomImageMin: dc.randomImageCount, randomImageMax: dc.randomImageCount }
+    }
   } catch {}
 }
 
@@ -456,13 +476,15 @@ async function randomSelect() {
       toast.show('素材库为空', 'error')
       return
     }
-    const maxCount = Math.max(1, Number(defaultConfig.value.randomImageCount) || 6)
+    const minCount = Math.max(1, Number(defaultConfig.value.randomImageMin) || 1)
+    const maxCount = Math.max(minCount, Number(defaultConfig.value.randomImageMax) || minCount)
     const videos = all.filter((m) => m.type === 'video')
     const images = all.filter((m) => m.type === 'image')
     if (Math.random() < 0.3 && videos.length > 0) {
       articleForm.materials = [videos[Math.floor(Math.random() * videos.length)]]
     } else if (images.length > 0) {
-      const count = Math.min(Math.floor(Math.random() * maxCount) + 1, images.length)
+      // 在 [minCount, maxCount] 范围内随机取数量
+      const count = Math.min(minCount + Math.floor(Math.random() * (maxCount - minCount + 1)), images.length)
       const shuffled = [...images].sort(() => Math.random() - 0.5)
       articleForm.materials = shuffled.slice(0, count)
     } else if (videos.length > 0) {
@@ -473,25 +495,6 @@ async function randomSelect() {
     toast.show('随机选择失败: ' + e.message, 'error')
   } finally {
     loadingMaterials.value = false
-  }
-}
-
-// 定时发布
-const scheduling = ref(false)
-async function autoSchedule() {
-  scheduling.value = true
-  try {
-    const res = await api.getNextSchedule()
-    if (res.scheduledAt) {
-      articleForm.scheduledAt = res.scheduledAt.replace(' ', 'T').slice(0, 16)
-      toast.show('已计算下一发布时间')
-    } else {
-      toast.show('无法计算发布时间，请检查系统配置', 'error')
-    }
-  } catch (e) {
-    toast.show('计算失败: ' + e.message, 'error')
-  } finally {
-    scheduling.value = false
   }
 }
 

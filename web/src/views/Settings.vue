@@ -23,10 +23,12 @@
       <!-- 默认参数 Tab -->
       <div v-if="activeTab === 'default'" style="padding: 24px;">
         <form @submit.prevent="saveDefault">
-          <!-- 发布时间规则 -->
+          <!-- 时间规则 -->
           <div style="margin-bottom: 24px;">
             <div class="card-header">
-              <h3 class="card-title">发布时间规则 <span style="color: var(--danger);">*</span></h3>
+              <h3 class="card-title">时间规则 <span style="color: var(--danger);">*</span></h3>
+            </div>
+            <div style="margin-bottom: 8px;">
               <button type="button" class="btn btn-secondary btn-sm" @click="addTimeRule">+ 新增时段</button>
             </div>
             <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 16px;">
@@ -35,26 +37,22 @@
 
             <div class="tag-rules">
               <div v-for="(rule, i) in defaultForm.timeRules" :key="i" class="tag-rule">
-                <label style="font-size: 13px; color: var(--text-secondary);">开始</label>
+                <label class="form-inline-label">开始</label>
                 <input
-                  type="text"
+                  type="time"
                   v-model="rule.start_time"
                   required
                   style="width: 120px;"
-                  list="time-options"
-                  placeholder="如 08:00"
                   @change="onTimeChange(rule)"
                 >
-                <label style="font-size: 13px; color: var(--text-secondary);">结束</label>
+                <label class="form-inline-label">结束</label>
                 <input
-                  type="text"
+                  type="time"
                   v-model="rule.end_time"
                   required
                   style="width: 120px;"
-                  list="time-options"
-                  placeholder="如 18:00"
                 >
-                <label style="font-size: 13px; color: var(--text-secondary);">篇数</label>
+                <label class="form-inline-label">篇数</label>
                 <input
                   type="number"
                   v-model.number="rule.count"
@@ -73,25 +71,40 @@
             <p v-if="errors.timeRules" style="color: var(--danger); font-size: 12px; margin-top: 8px;">{{ errors.timeRules }}</p>
           </div>
 
-          <datalist id="time-options">
-            <option v-for="t in timeOptions" :key="t" :value="t"></option>
-          </datalist>
-
           <!-- 随机图片数量 -->
-          <div class="form-group">
-            <label class="form-label">随机图片数量</label>
-            <input
-              type="number"
-              class="form-input"
-              style="width: 120px;"
-              v-model.number="defaultForm.defaultConfig.randomImageCount"
-              min="1"
-              max="20"
-              required
-            >
-            <p style="color: var(--text-secondary); font-size: 12px; margin-top: 4px;">
-              文章编辑时"随机选择"素材的最大图片数量
+          <div style="margin-bottom: 24px;">
+            <div class="card-header">
+              <h3 class="card-title">随机图片数量 <span style="color: var(--danger);">*</span></h3>
+            </div>
+            <p style="color: var(--text-secondary); font-size: 13px; margin-bottom: 16px;">
+              文章编辑时"随机选择"素材的图片数量范围（最小不能大于最大，不能为 0）
             </p>
+
+            <div class="tag-rules">
+              <div class="tag-rule">
+                <label class="form-inline-label">最小</label>
+                <input
+                  type="number"
+                  v-model.number="defaultForm.defaultConfig.randomImageMin"
+                  min="1"
+                  max="20"
+                  required
+                  style="width: 90px;"
+                >
+                <label class="form-inline-label">至</label>
+                <input
+                  type="number"
+                  v-model.number="defaultForm.defaultConfig.randomImageMax"
+                  min="1"
+                  max="20"
+                  required
+                  style="width: 90px;"
+                >
+                <label class="form-inline-label">张</label>
+              </div>
+            </div>
+
+            <p v-if="errors.randomImageRange" style="color: var(--danger); font-size: 12px; margin-top: 8px;">{{ errors.randomImageRange }}</p>
           </div>
 
           <div style="display: flex; justify-content: flex-end; gap: 12px;">
@@ -182,18 +195,12 @@ const toast = useToast()
 
 const activeTab = ref('default')
 
-const timeOptions = []
-for (let h = 0; h < 24; h++) {
-  timeOptions.push(`${String(h).padStart(2, '0')}:00`)
-  timeOptions.push(`${String(h).padStart(2, '0')}:30`)
-}
-
 // 默认参数表单
 const defaultForm = reactive({
   timeRules: [],
-  defaultConfig: { randomImageCount: 6 },
+  defaultConfig: { randomImageMin: 3, randomImageMax: 6 },
 })
-const errors = reactive({ timeRules: '' })
+const errors = reactive({ timeRules: '', randomImageRange: '' })
 const savingDefault = ref(false)
 
 // AI 配置表单
@@ -208,7 +215,16 @@ async function load() {
     const res = await api.getSettings()
     defaultForm.timeRules = (res.timeRules || []).map((r) => ({ ...r }))
     const dc = res.defaultConfig || {}
-    defaultForm.defaultConfig.randomImageCount = dc.randomImageCount || 6
+    // 兼容旧的单值 randomImageCount 配置
+    const min = Number(dc.randomImageMin)
+    const max = Number(dc.randomImageMax)
+    if (min >= 1 && max >= min) {
+      defaultForm.defaultConfig.randomImageMin = min
+      defaultForm.defaultConfig.randomImageMax = max
+    } else if (dc.randomImageCount) {
+      defaultForm.defaultConfig.randomImageMin = dc.randomImageCount
+      defaultForm.defaultConfig.randomImageMax = dc.randomImageCount
+    }
     const cfg = res.aiConfig || {}
     aiForm.baseUrl = cfg.baseUrl || ''
     aiForm.apiKey = cfg.apiKey || ''
@@ -286,8 +302,23 @@ function validateTimeRules() {
   return true
 }
 
+function validateRandomImageRange() {
+  errors.randomImageRange = ''
+  const min = Number(defaultForm.defaultConfig.randomImageMin)
+  const max = Number(defaultForm.defaultConfig.randomImageMax)
+  if (!Number.isInteger(min) || !Number.isInteger(max) || min < 1 || max < 1) {
+    errors.randomImageRange = '图片数量不能为 0 或空，请填写 1-20 的整数'
+    return false
+  }
+  if (min > max) {
+    errors.randomImageRange = '最小数量不能大于最大数量'
+    return false
+  }
+  return true
+}
+
 async function saveDefault() {
-  if (!validateTimeRules()) {
+  if (!validateTimeRules() || !validateRandomImageRange()) {
     toast.show('请检查表单填写', 'error')
     return
   }
@@ -295,7 +326,10 @@ async function saveDefault() {
   try {
     await api.saveDefaultConfig({
       timeRules: defaultForm.timeRules,
-      defaultConfig: { randomImageCount: defaultForm.defaultConfig.randomImageCount },
+      defaultConfig: {
+        randomImageMin: defaultForm.defaultConfig.randomImageMin,
+        randomImageMax: defaultForm.defaultConfig.randomImageMax,
+      },
     })
     toast.show('默认参数已保存')
   } catch (e) {
@@ -372,5 +406,9 @@ onMounted(load)
 .tab-btn.active {
   color: var(--primary);
   border-bottom-color: var(--primary);
+}
+.form-inline-label {
+  font-size: 13px;
+  color: var(--text-secondary);
 }
 </style>

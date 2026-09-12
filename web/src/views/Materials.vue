@@ -15,6 +15,7 @@
           <option value="video">视频</option>
         </select>
         <button class="btn btn-secondary btn-sm" @click="load(1)">搜索</button>
+        <button class="btn btn-secondary btn-sm" title="获取最新素材数据" @click="load(page)">刷新</button>
       </div>
     </div>
 

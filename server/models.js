@@ -103,7 +103,7 @@ export const Task = {
       const defaultTimeRules = JSON.stringify([
         { start_time: '08:00', end_time: '09:00', count: 1 },
       ])
-      const defaultConfig = JSON.stringify({ randomImageCount: 6 })
+      const defaultConfig = JSON.stringify({ randomImageMin: 3, randomImageMax: 6 })
       getDb()
         .prepare(
           `INSERT INTO tasks (time_rules, default_config, ai_config, enabled, created_at, updated_at)
